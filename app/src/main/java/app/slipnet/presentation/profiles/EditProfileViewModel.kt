@@ -1628,7 +1628,7 @@ class EditProfileViewModel @Inject constructor(
                     sshWsPath = if (state.isSshOnly && state.sshTransport == SshTransport.WEBSOCKET) state.sshWsPath.ifBlank { "/" } else "/",
                     sshWsUseTls = if (state.isSshOnly && state.sshTransport == SshTransport.WEBSOCKET) state.sshWsUseTls else true,
                     sshWsCustomHost = if (state.isSshOnly && state.sshTransport == SshTransport.WEBSOCKET) state.sshWsCustomHost.trim() else "",
-                    sshPayload = if (state.isSshOnly && state.sshTransport == SshTransport.DIRECT) state.sshPayload else "",
+                    sshPayload = if (state.isSshOnly && state.sshTransport in setOf(SshTransport.DIRECT, SshTransport.HTTP_PROXY)) state.sshPayload else "",
                     resolverMode = state.resolverMode,
                     rrSpreadCount = state.rrSpreadCount,
                     vlessUuid = if (state.isVless) state.vlessUuid.trim() else "",
