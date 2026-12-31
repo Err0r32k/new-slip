@@ -144,6 +144,7 @@ import app.slipnet.presentation.common.components.QrCodeDialog
 import app.slipnet.presentation.common.icons.TorIcon
 import app.slipnet.presentation.common.icons.VlessIcon
 import app.slipnet.presentation.home.DebugLogSheet
+import app.slipnet.presentation.main.ConnectingDialog
 import app.slipnet.presentation.scanner.QrScannerActivity
 import androidx.compose.material.icons.filled.Timer
 import app.slipnet.presentation.theme.ConnectedGreen
@@ -1776,6 +1777,11 @@ fun MainScreen(
                 }
             }
         )
+    }
+
+    // Branded connection popup: shown only while the VPN engine is connecting.
+    if (uiState.connectionState is ConnectionState.Connecting) {
+        ConnectingDialog(onCancel = { viewModel.disconnect() })
     }
 }
 
