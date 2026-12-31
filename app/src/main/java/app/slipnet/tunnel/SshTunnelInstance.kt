@@ -318,15 +318,17 @@ class SshTunnelInstance(val instanceId: String = "default") {
         remoteDnsHost: String = "8.8.8.8",
         remoteDnsFallback: String = "1.1.1.1",
         tlsEnabled: Boolean = false,
-        tlsSni: String = ""
+        tlsSni: String = "",
+        sshPayload: String = ""
     ): Result<Unit> {
         Log.i(TAG, "========================================")
-        Log.i(TAG, "Starting SSH tunnel (over HTTP CONNECT proxy)")
+        Log.i(TAG, if (sshPayload.isBlank()) "Starting SSH tunnel (over HTTP CONNECT proxy)" else "Starting SSH tunnel (HTTP proxy with custom payload)")
         Log.i(TAG, "  SSH target: $sshHost:$sshPort")
         Log.i(TAG, "  SSH User: $sshUsername")
         Log.i(TAG, "  HTTP proxy: $proxyHost:$proxyPort")
         if (customHostHeader.isNotBlank()) Log.i(TAG, "  Custom Host header: $customHostHeader")
-        if (tlsEnabled) Log.i(TAG, "  TLS after CONNECT: enabled (SNI: ${tlsSni.ifBlank { sshHost }})")
+        if (sshPayload.isNotBlank()) Log.i(TAG, "  Custom payload: ${sshPayload.length} chars (WebSocket framing enabled)")
+        if (tlsEnabled) Log.i(TAG, if (sshPayload.isBlank()) "  TLS after CONNECT: enabled (SNI: ${tlsSni.ifBlank { sshHost }})" else "  TLS to HTTP proxy: enabled (SNI: ${tlsSni.ifBlank { customHostHeader.ifBlank { sshHost } }})")
         Log.i(TAG, "  SOCKS5 Listen: $listenHost:$listenPort")
         Log.i(TAG, "  Block direct DNS: $blockDirectDns")
         Log.i(TAG, "  Remote DNS: $remoteDnsHost (fallback: $remoteDnsFallback)")
@@ -357,15 +359,33 @@ class SshTunnelInstance(val instanceId: String = "default") {
                 newSession.setPassword(sshPassword)
             }
 
-            // Set up HTTP CONNECT proxy with optional TLS and custom Host header
-            val proxy = ProxyHttpConnect(
-                proxyHost = proxyHost,
-                proxyPort = proxyPort,
-                customHost = customHostHeader,
-                tlsEnabled = tlsEnabled,
-                tlsSni = tlsSni.ifBlank { sshHost }
-            )
-            newSession.setProxy(proxy)
+            // Custom payload performs a WebSocket upgrade against the proxy endpoint.
+            // SSH bytes are carried in RFC 6455 binary frames; empty payload keeps CONNECT.
+            if (sshPayload.isNotBlank()) {
+                newSession.setProxy(
+                    ProxyWebSocket(
+                        wsHost = sshHost,
+                        wsPort = sshPort,
+                        path = "/",
+                        useTls = tlsEnabled,
+                        tlsSni = tlsSni.ifBlank { customHostHeader.ifBlank { sshHost } },
+                        customHost = customHostHeader,
+                        proxyConnectHost = proxyHost,
+                        proxyConnectPort = proxyPort,
+                        customPayload = sshPayload
+                    )
+                )
+            } else {
+                newSession.setProxy(
+                    ProxyHttpConnect(
+                        proxyHost = proxyHost,
+                        proxyPort = proxyPort,
+                        customHost = customHostHeader,
+                        tlsEnabled = tlsEnabled,
+                        tlsSni = tlsSni.ifBlank { sshHost }
+                    )
+                )
+            }
             applySessionConfig(newSession)
             newSession.connect(CONNECT_TIMEOUT_MS)
 
