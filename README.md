@@ -585,3 +585,8 @@ SlipNet is licensed under the [GNU Affero General Public License v3.0](./LICENSE
 - [Stream-Gate](https://github.com/free-mba/Stream-Gate) - DNS tunnel scanning method
 - [VayDNS](https://github.com/net2share/vaydns) - Optimized DNS tunnel with configurable wire format
 - [Soar](https://github.com/getlantern/soar) by [Lantern](https://github.com/getlantern) - Fast, multi-resolver DNS tunnel with authenticated resolver discovery, used for the Soar tunnel types (Apache-2.0)
+
+
+## HTTP Proxy Custom Payload (SSH)
+
+The SSH-only HTTP Proxy transport can use a custom HTTP WebSocket upgrade payload. Leave the payload empty to keep the standard HTTP CONNECT transport. Custom payload mode supports `[host]`, `[port]`, `[ua]`, `[crlf]`, `[cr]`, and `[lf]`; missing `Sec-WebSocket-Key` and `Sec-WebSocket-Version` headers are generated automatically. After a successful `101 Switching Protocols` response, SSH traffic is carried in WebSocket binary frames.
