@@ -3075,7 +3075,7 @@ fun EditProfileScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("TLS after CONNECT", style = MaterialTheme.typography.bodyMedium)
+                                Text(if (uiState.sshPayload.isBlank()) "TLS after CONNECT" else "TLS to Proxy (HTTPS)", style = MaterialTheme.typography.bodyMedium)
                                 Switch(
                                     checked = uiState.sshTlsEnabled,
                                     onCheckedChange = { viewModel.updateSshTlsEnabled(it) }
@@ -3091,8 +3091,26 @@ fun EditProfileScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
+                            OutlinedTextField(
+                                value = uiState.sshPayload,
+                                onValueChange = { viewModel.updateSshPayload(it) },
+                                label = { Text("SSH Payload (optional)") },
+                                placeholder = { Text("GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]") },
+                                singleLine = false,
+                                minLines = 3,
+                                maxLines = 7,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             Text(
-                                text = "Tunnel SSH through an HTTP CONNECT proxy. Use Custom Host for CDN facades or header-based routing.",
+                                text = "Custom HTTP WebSocket upgrade payload sent to Proxy Host before SSH starts. Supports [host], [port], [ua], [crlf], [cr], [lf]. Sec-WebSocket-Key and Version are added automatically when missing.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Leave Payload empty to use standard HTTP CONNECT.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
