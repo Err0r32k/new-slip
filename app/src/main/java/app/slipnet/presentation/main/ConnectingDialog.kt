@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
@@ -110,7 +109,7 @@ private fun ConnectingStep(label: String, active: Boolean = false) {
         if (active) {
             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = SlipPurple, strokeWidth = 2.dp)
         } else {
-            Icon(Icons.Default.Check, contentDescription = null, tint = SlipPurple, modifier = Modifier.size(20.dp))
+            Box(modifier = Modifier.size(12.dp).background(SlipPurple.copy(alpha = 0.35f), CircleShape))
         }
         Text(label, color = Color.White, style = MaterialTheme.typography.bodyMedium)
     }
