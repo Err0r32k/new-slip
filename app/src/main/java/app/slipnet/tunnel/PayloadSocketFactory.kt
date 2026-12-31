@@ -102,10 +102,16 @@ class PayloadSocketFactory(
         /**
          * Resolve placeholder tokens in a payload template.
          */
-        fun resolvePayload(template: String, host: String, port: Int): String {
+        fun resolvePayload(
+            template: String,
+            host: String,
+            port: Int,
+            userAgent: String = "SlipNet/1.0"
+        ): String {
             return template
                 .replace("[host]", host)
                 .replace("[port]", port.toString())
+                .replace("[ua]", userAgent)
                 .replace("[crlf]", "\r\n")
                 .replace("[cr]", "\r")
                 .replace("[lf]", "\n")
