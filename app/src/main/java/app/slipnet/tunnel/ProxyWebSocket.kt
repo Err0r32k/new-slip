@@ -44,7 +44,10 @@ class ProxyWebSocket(
     private val path: String = "/",
     private val useTls: Boolean = true,
     private val tlsSni: String = "",
-    private val customHost: String = ""
+    private val customHost: String = "",
+    private val proxyConnectHost: String = wsHost,
+    private val proxyConnectPort: Int = wsPort,
+    private val customPayload: String = ""
 ) : Proxy {
 
     companion object {
@@ -70,23 +73,24 @@ class ProxyWebSocket(
         port: Int,
         timeout: Int
     ) {
-        Log.i(TAG, "Connecting WebSocket to $wsHost:$wsPort$path")
-        if (useTls) Log.i(TAG, "  TLS: enabled (SNI: ${tlsSni.ifBlank { wsHost }})")
+        Log.i(TAG, "Connecting WebSocket to $proxyConnectHost:$proxyConnectPort")
+        if (useTls) Log.i(TAG, "  TLS: enabled (SNI: ${tlsSni.ifBlank { customHost.ifBlank { wsHost } }})")
         if (customHost.isNotBlank()) Log.i(TAG, "  Custom Host: $customHost")
+        if (customPayload.isNotBlank()) Log.i(TAG, "  Custom HTTP payload: ${customPayload.length} chars")
 
         val timeoutMs = if (timeout > 0) timeout else CONNECT_TIMEOUT_MS
 
         // Step 1: TCP connect
         val rawSocket = Socket().apply {
-            connect(InetSocketAddress(wsHost, wsPort), timeoutMs)
+            connect(InetSocketAddress(proxyConnectHost, proxyConnectPort), timeoutMs)
             tcpNoDelay = true
         }
 
         // Step 2: Optional TLS (trust all certs for self-signed StunTLS servers)
         val activeSocket: Socket = if (useTls) {
-            val sniHost = tlsSni.ifBlank { wsHost }
+            val sniHost = tlsSni.ifBlank { customHost.ifBlank { wsHost } }
             val sslFactory = trustAllSslFactory()
-            val sslSocket = sslFactory.createSocket(rawSocket, sniHost, wsPort, true) as SSLSocket
+            val sslSocket = sslFactory.createSocket(rawSocket, sniHost, proxyConnectPort, true) as SSLSocket
             val params = sslSocket.sslParameters
             params.serverNames = listOf(SNIHostName(sniHost))
             sslSocket.sslParameters = params
@@ -104,15 +108,19 @@ class ProxyWebSocket(
         // Step 3: WebSocket upgrade
         val wsKey = generateWebSocketKey()
         val hostHeader = customHost.ifBlank { if (wsPort == 443 || wsPort == 80) wsHost else "$wsHost:$wsPort" }
-        val upgradeReq = "GET $path HTTP/1.1\r\n" +
-                "Host: $hostHeader\r\n" +
-                "Upgrade: websocket\r\n" +
-                "Connection: Upgrade\r\n" +
-                "Sec-WebSocket-Key: $wsKey\r\n" +
-                "Sec-WebSocket-Version: $WS_VERSION\r\n" +
-                "\r\n"
-        Log.d(TAG, "TX: WebSocket upgrade (Host: $hostHeader, Path: $path)")
-        rawOut.write(upgradeReq.toByteArray(Charsets.US_ASCII))
+        val upgradeReq = if (customPayload.isNotBlank()) {
+            buildCustomUpgradeRequest(customPayload, customHost.ifBlank { wsHost }, wsPort, wsKey)
+        } else {
+            "GET $path HTTP/1.1\r\n" +
+                    "Host: $hostHeader\r\n" +
+                    "Upgrade: websocket\r\n" +
+                    "Connection: Upgrade\r\n" +
+                    "Sec-WebSocket-Key: $wsKey\r\n" +
+                    "Sec-WebSocket-Version: $WS_VERSION\r\n" +
+                    "\r\n"
+        }
+        Log.d(TAG, "TX: WebSocket upgrade (Host: $hostHeader, Path: $path, customPayload=${customPayload.isNotBlank()})")
+        rawOut.write(upgradeReq.toByteArray(Charsets.UTF_8))
         rawOut.flush()
 
         // Step 4: Read upgrade response
@@ -120,14 +128,38 @@ class ProxyWebSocket(
             ?: throw RuntimeException("WebSocket server closed connection without response")
         Log.d(TAG, "RX: $statusLine")
 
-        if (!statusLine.contains("101")) {
+        if (!statusLine.matches(Regex("HTTP/1\\.[01] 101(?: .*)?", RegexOption.IGNORE_CASE))) {
             throw RuntimeException("WebSocket upgrade failed: $statusLine")
         }
-        // Consume response headers
+        // Read and validate the RFC 6455 handshake response. A 101 from an
+        // unrelated proxy page is not enough to safely start SSH framing.
+        val responseHeaders = linkedMapOf<String, String>()
         while (true) {
-            val line = readLine(rawIn) ?: break
+            val line = readLine(rawIn) ?: throw RuntimeException("WebSocket response ended before headers completed")
             if (line.isEmpty()) break
+            val separator = line.indexOf(':')
+            if (separator > 0) {
+                responseHeaders[line.substring(0, separator).trim().lowercase()] =
+                    line.substring(separator + 1).trim()
+            }
             Log.d(TAG, "RX header: $line")
+        }
+        val accept = responseHeaders["sec-websocket-accept"]
+        val handshakeKey = upgradeReq.lineSequence()
+            .firstOrNull { it.startsWith("Sec-WebSocket-Key:", ignoreCase = true) }
+            ?.substringAfter(':')
+            ?.trim()
+            ?: wsKey
+        val expectedAccept = websocketAccept(handshakeKey)
+        if (accept != expectedAccept) {
+            throw RuntimeException("Invalid WebSocket handshake: Sec-WebSocket-Accept mismatch")
+        }
+        if (!responseHeaders["upgrade"].orEmpty().equals("websocket", ignoreCase = true)) {
+            throw RuntimeException("Invalid WebSocket handshake: missing Upgrade: websocket response")
+        }
+        if (!responseHeaders["connection"].orEmpty().split(',')
+                .any { it.trim().equals("upgrade", ignoreCase = true) }) {
+            throw RuntimeException("Invalid WebSocket handshake: missing Connection: Upgrade response")
         }
 
         Log.i(TAG, "WebSocket connection established")
@@ -146,6 +178,49 @@ class ProxyWebSocket(
         socket = null
         wsInput = null
         wsOutput = null
+    }
+
+    private fun buildCustomUpgradeRequest(
+        template: String,
+        payloadHost: String,
+        payloadPort: Int,
+        wsKey: String
+    ): String {
+        val request = PayloadSocketFactory.resolvePayload(
+            template = template,
+            host = payloadHost,
+            port = payloadPort,
+            userAgent = "SlipNet/1.0"
+        ).trimEnd('\r', '\n')
+        if (!request.startsWith("GET ", ignoreCase = true)) {
+            throw IllegalArgumentException("Custom WebSocket payload must start with GET")
+        }
+        if (!request.contains("Upgrade: websocket", ignoreCase = true)) {
+            throw IllegalArgumentException("Custom payload must include 'Upgrade: websocket'")
+        }
+        val connectionHeader = request.lineSequence()
+            .firstOrNull { it.startsWith("Connection:", ignoreCase = true) }
+        val requestsUpgrade = connectionHeader
+            ?.substringAfter(':')
+            ?.split(',')
+            ?.any { it.trim().equals("Upgrade", ignoreCase = true) } == true
+        if (!requestsUpgrade) {
+            throw IllegalArgumentException("Custom payload Connection header must include Upgrade")
+        }
+        var headers = request
+        if (!headers.contains("Sec-WebSocket-Key:", ignoreCase = true)) {
+            headers += "\r\nSec-WebSocket-Key: $wsKey"
+        }
+        if (!headers.contains("Sec-WebSocket-Version:", ignoreCase = true)) {
+            headers += "\r\nSec-WebSocket-Version: $WS_VERSION"
+        }
+        return headers + "\r\n\r\n"
+    }
+
+    private fun websocketAccept(key: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-1")
+            .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray(Charsets.US_ASCII))
+        return android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP)
     }
 
     private fun generateWebSocketKey(): String {
