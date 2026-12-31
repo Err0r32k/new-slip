@@ -82,14 +82,15 @@ object SshTunnelBridge {
         remoteDnsHost: String = "8.8.8.8",
         remoteDnsFallback: String = "1.1.1.1",
         tlsEnabled: Boolean = false,
-        tlsSni: String = ""
+        tlsSni: String = "",
+        sshPayload: String = ""
     ): Result<Unit> = defaultInstance.startOverHttpProxy(
         sshHost, sshPort, sshUsername, sshPassword,
         proxyHost, proxyPort, customHostHeader,
         listenPort, listenHost, blockDirectDns,
         sshAuthType, sshPrivateKey, sshKeyPassphrase,
         remoteDnsHost, remoteDnsFallback,
-        tlsEnabled, tlsSni
+        tlsEnabled, tlsSni, sshPayload
     )
 
     fun startOverWebSocket(
