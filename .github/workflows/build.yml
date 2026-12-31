@@ -1,13 +1,15 @@
-name: APK Build
+name: SlipNet Android APK Build
 
 on:
   push:
     branches:
+      - 'main'
       - 'feature/http-proxy-custom-payload'
     tags:
       - 'v*'
   pull_request:
     branches:
+      - 'main'
       - 'feature/http-proxy-custom-payload'
   workflow_dispatch:
 
