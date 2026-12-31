@@ -1974,7 +1974,8 @@ class SlipNetVpnService : VpnService() {
                     remoteDnsHost = remoteDns,
                     remoteDnsFallback = remoteDnsFallback,
                     tlsEnabled = profile.sshTlsEnabled,
-                    tlsSni = profile.sshTlsSni
+                    tlsSni = profile.sshTlsSni,
+                    sshPayload = profile.sshPayload
                 )
             }
             else -> {
