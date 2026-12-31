@@ -42,6 +42,12 @@ jobs:
               name="${key#submodule.}"
               name="${name%.url}"
               path="$(git config -f .gitmodules --get "submodule.$name.path")"
+              # dnstt-mobile is not used by gomobile-build/Makefile.
+              # Its upstream repository is unavailable to the public Actions runner.
+              if [ "$path" = "dnstt-mobile" ]; then
+                echo "Skipping unused submodule: $path"
+                continue
+              fi
               if [ ! -e "$path/.git" ] && [ ! -f "$path/.git" ]; then
                 echo "Cloning submodule source: $path"
                 mkdir -p "$(dirname "$path")"
