@@ -178,6 +178,17 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           echo "CONFIG_ENCRYPTION_KEY=$CONFIG_ENCRYPTION_KEY" >> local.properties
 
+      - name: Create temporary CI signing keystore
+        if: env.KEYSTORE_DECODED != 'true'
+        run: |
+          keytool -genkeypair -v \
+            -keystore slipnet-ci-debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+
       - name: Build Full Release APK
         run: ./gradlew assembleFullRelease --no-daemon
 
