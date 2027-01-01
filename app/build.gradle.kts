@@ -89,10 +89,12 @@ android {
                 keyAlias = alias!!
                 keyPassword = keyPass!!
             } else {
-                // Allow CI to produce installable test APKs when release
-                // signing secrets are not configured. These APKs are
-                // debug-signed and are not suitable for Play Store release.
-                initWith(getByName("debug"))
+                // CI creates this temporary keystore before invoking Gradle.
+                // It is only for test APKs, not for Play Store publication.
+                storeFile = rootProject.file("slipnet-ci-debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
             }
         }
     }
