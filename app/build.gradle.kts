@@ -71,11 +71,28 @@ android {
 
     signingConfigs {
         create("release") {
-            if (keystorePropertiesFile.exists()) {
-                storeFile = file(keystoreProperties["storeFile"] as String)
-                storePassword = keystoreProperties["storePassword"] as String
-                keyAlias = keystoreProperties["keyAlias"] as String
-                keyPassword = keystoreProperties["keyPassword"] as String
+            val storePath = keystoreProperties.getProperty("storeFile")
+            val storePass = keystoreProperties.getProperty("storePassword")
+            val alias = keystoreProperties.getProperty("keyAlias")
+            val keyPass = keystoreProperties.getProperty("keyPassword")
+            val hasCompleteSigningConfig =
+                keystorePropertiesFile.exists() &&
+                !storePath.isNullOrBlank() &&
+                !storePass.isNullOrBlank() &&
+                !alias.isNullOrBlank() &&
+                !keyPass.isNullOrBlank() &&
+                rootProject.file(storePath).isFile
+
+            if (hasCompleteSigningConfig) {
+                storeFile = rootProject.file(storePath!!)
+                storePassword = storePass!!
+                keyAlias = alias!!
+                keyPassword = keyPass!!
+            } else {
+                // Allow CI to produce installable test APKs when release
+                // signing secrets are not configured. These APKs are
+                // debug-signed and are not suitable for Play Store release.
+                initWith(getByName("debug"))
             }
         }
     }
